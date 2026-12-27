@@ -1,0 +1,163 @@
+diff --git a/core/src/cdn_url.rs b/core/src/cdn_url.rs
+index 818f68f..3546408 100644
+--- a/core/src/cdn_url.rs
++++ b/core/src/cdn_url.rs
+@@ -213,10 +213,28 @@ impl TryFrom<CdnUrlMessage> for MaybeExpiringUrls {
+             })
+             .collect::<Result<Vec<MaybeExpiringUrl>, Error>>()?;
+ 
++        // Hosts under Spotify's own domains first; delivery partners' domains only serve
++        // as fallback. The sort is stable, so Spotify's order is kept otherwise.
++        let mut result = result;
++        result.sort_by_key(|MaybeExpiringUrl(url, _)| !is_spotify_domain(url));
++
+         Ok(Self(result))
+     }
+ }
+ 
++fn is_spotify_domain(url: &str) -> bool {
++    const DOMAINS: [&str; 3] = ["spotify.com", "spotifycdn.com", "scdn.co"];
++    let Ok(url) = Url::parse(url) else {
++        return false;
++    };
++    url.host_str().is_some_and(|host| {
++        DOMAINS.iter().any(|domain| {
++            host.strip_suffix(domain)
++                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
++        })
++    })
++}
++
+ #[cfg(test)]
+ mod test {
+     use super::*;
+@@ -248,8 +266,12 @@ mod test {
+         assert!(urls[0].1.is_some());
+         assert!(urls[1].1.is_some());
+         assert!(urls[2].1.is_some());
+-        assert!(urls[3].1.is_some());
+-        assert!(urls[4].1.is_none());
++        assert!(urls[3].1.is_none());
++        // The delivery partner's domain comes last.
++        assert!(urls[4].0.contains("akamaized.net"));
++        assert!(urls[4].1.is_some());
++        assert!(!is_spotify_domain("https://notspotify.com/audio"));
++        assert!(!is_spotify_domain("https://scdn.co.example.org/audio"));
+         let timestamp_margin = Duration::seconds(timestamp) - CDN_URL_EXPIRY_MARGIN;
+         assert_eq!(
+             urls[0].1.unwrap().as_timestamp_ms() as i128,
+diff --git a/core/src/config.rs b/core/src/config.rs
+index 1b81123..870d68f 100644
+--- a/core/src/config.rs
++++ b/core/src/config.rs
+@@ -11,7 +11,13 @@ pub(crate) const IOS_CLIENT_ID: &str = "58bd3c95768941ea9eb4350aaa033eb3";
+ // android or ios needs to be mocked, the `os_version` has to be set to a valid version.
+ // Otherwise, client-token or login5 requests will fail with a generic invalid-credential error.
+ /// See [std::env::consts::OS]
+-pub const OS: &str = std::env::consts::OS;
++// SpotBridge: on Android we present ourselves exactly like the (well tested) Linux
++// desktop client, instead of taking the rarely used mobile code paths.
++pub const OS: &str = if cfg!(target_os = "android") {
++    "linux"
++} else {
++    std::env::consts::OS
++};
+ 
+ // valid versions for some os:
+ // 'android': 30
+diff --git a/core/src/session.rs b/core/src/session.rs
+index 333678f..eae103c 100644
+--- a/core/src/session.rs
++++ b/core/src/session.rs
+@@ -3,7 +3,6 @@ use std::{
+     future::Future,
+     io,
+     pin::Pin,
+-    process::exit,
+     sync::{Arc, OnceLock, RwLock, Weak},
+     task::{Context, Poll},
+     time::{Duration, SystemTime, UNIX_EPOCH},
+@@ -129,6 +128,10 @@ struct SessionInternal {
+ #[derive(Clone)]
+ pub struct Session(Arc<SessionInternal>);
+ 
++/// SpotBridge: set when the logged-in account is not a Premium account.
++pub static UNSUPPORTED_ACCOUNT: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
+ impl Session {
+     pub fn new(config: SessionConfig, cache: Option<Cache>) -> Self {
+         let http_client = HttpClient::new(config.proxy.as_ref());
+@@ -367,8 +370,9 @@ impl Session {
+                 error!("librespot does not support {account_type:?} accounts.");
+                 info!("Please support Spotify and your artists and sign up for a premium account.");
+ 
+-                // TODO: logout instead of exiting
+-                exit(1);
++                // SpotBridge: never kill the host process (an Android app); the
++                // application polls this flag and tells the user instead.
++                UNSUPPORTED_ACCOUNT.store(true, std::sync::atomic::Ordering::SeqCst);
+             }
+         }
+     }
+diff --git a/discovery/src/lib.rs b/discovery/src/lib.rs
+index 0eaca82..ef1276d 100644
+--- a/discovery/src/lib.rs
++++ b/discovery/src/lib.rs
+@@ -48,6 +48,21 @@ pub struct DnsSdHandle {
+ }
+ 
+ impl DnsSdHandle {
++    /// SpotBridge: a handle for a DNS-SD registration that is managed outside of
++    /// librespot (on Android the Java side advertises the service). `on_shutdown`
++    /// runs when the discovery is shut down.
++    pub fn external(on_shutdown: impl FnOnce() + Send + 'static) -> Self {
++        let (shutdown_tx, shutdown_rx) = oneshot::channel();
++        let task_handle = tokio::spawn(async move {
++            let _ = shutdown_rx.await;
++            on_shutdown();
++        });
++        Self {
++            task_handle,
++            shutdown_tx,
++        }
++    }
++
+     async fn shutdown(self) {
+         log::debug!("Shutting down zeroconf responder");
+         let Self {
+@@ -510,7 +525,12 @@ impl Builder {
+         let mut port = self.port;
+         let server = DiscoveryServer::new(self.server_config, &mut port, event_tx.clone())?;
+ 
+-        let launch_svc = self.zeroconf_backend.unwrap_or(find(None)?);
++        // SpotBridge: only look for a built-in backend when none was provided; the eager
++        // lookup failed for builds without one.
++        let launch_svc = match self.zeroconf_backend {
++            Some(backend) => backend,
++            None => find(None)?,
++        };
+         let svc = launch_svc(name, zeroconf_ip, port, event_tx)?;
+         Ok(Discovery {
+             server,
+diff --git a/discovery/src/server.rs b/discovery/src/server.rs
+index 1a0bbba..593e6cf 100644
+--- a/discovery/src/server.rs
++++ b/discovery/src/server.rs
+@@ -313,7 +313,15 @@ impl DiscoveryServer {
+ 
+         let (close_tx, close_rx) = oneshot::channel();
+ 
+-        let listener = match TcpListener::bind(address) {
++        // SpotBridge: systems without IPv6 (some old Android kernels) get plain IPv4.
++        let bound = TcpListener::bind(address).or_else(|e| {
++            if address.is_ipv6() {
++                TcpListener::bind(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), *port))
++            } else {
++                Err(e)
++            }
++        });
++        let listener = match bound {
+             Ok(listener) => listener,
+             Err(e) => {
+                 warn!("Discovery server failed to start: {e}");
