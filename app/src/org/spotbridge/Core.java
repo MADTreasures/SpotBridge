@@ -220,6 +220,17 @@ final class Core implements Native.Listener, AudioManager.OnAudioFocusChangeList
         }
     }
 
+    /** A second of test tone through the same audio output as the music, without Spotify. */
+    void testTone() {
+        if (sinkRunning) {
+            toast = "Der Testton geht nur, solange keine Musik läuft.";
+            notifyListeners();
+        } else if (backend == null && Native.LOADED) {
+            addLog("I Testton");
+            Native.command(Native.TEST_TONE, 0);
+        }
+    }
+
     void seek(int ms) {
         setPosition(ms);
         command(Native.SEEK, ms);
@@ -600,6 +611,8 @@ final class Core implements Native.Listener, AudioManager.OnAudioFocusChangeList
     private static final int BYTES_PER_SECOND = SAMPLE_RATE * 4;
 
     private final byte[] audioBuffer = new byte[32 * 1024];
+    /** Bytes handed to the audio output since it was last started (player thread only). */
+    private long audioBytes;
     private AudioTrack audioTrack;
     private volatile boolean ducked;
     private boolean pausedByFocusLoss;
@@ -638,6 +651,7 @@ final class Core implements Native.Listener, AudioManager.OnAudioFocusChangeList
     @Override
     public void audioStart() {
         sinkRunning = true;
+        audioBytes = 0;
         AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         try {
             am.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
@@ -658,6 +672,8 @@ final class Core implements Native.Listener, AudioManager.OnAudioFocusChangeList
     @Override
     public void audioStop() {
         sinkRunning = false;
+        addLog("I Tonausgabe: " + audioBytes * 1000L / BYTES_PER_SECOND + " ms"
+                + (audioTrack == null ? " (kein Ausgabegerät)" : ""));
         AudioTrack track = audioTrack;
         if (track != null) {
             try {
@@ -683,6 +699,7 @@ final class Core implements Native.Listener, AudioManager.OnAudioFocusChangeList
                     }
                     offset += written;
                 }
+                audioBytes += offset;
             } catch (Throwable t) {
                 offset = 0;
             }

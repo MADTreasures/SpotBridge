@@ -3,7 +3,7 @@
 //!     cargo run --example host -- <state-dir>
 //!
 //! Commands on stdin: play | pause | next | prev | logout | quit
-//!                    load <json> | req <kind> [arg] | keys
+//!                    load <json> | req <kind> [arg] | tone | keys
 //!
 //! Built for armv7-linux-androideabi it also runs under qemu-user against the system
 //! libraries of an old Android version (see README), which is how the ARM build is tested.
@@ -72,6 +72,10 @@ fn main() {
             "prev" => Cmd::Prev,
             "logout" => Cmd::Logout,
             "quit" => break,
+            "tone" => {
+                spotbridge::engine::test_tone();
+                continue;
+            }
             "keys" => {
                 println!("KEYS free={}", free_thread_keys());
                 continue;

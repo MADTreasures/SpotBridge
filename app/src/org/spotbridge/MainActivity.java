@@ -920,7 +920,7 @@ public class MainActivity extends Activity {
                         } else if (label.startsWith("Audio")) {
                             chooseQuality();
                         } else if (label.startsWith("Diagnose")) {
-                            showText("Diagnose", core.logText(), true);
+                            showDiagnosis();
                         } else if (label.startsWith("Über")) {
                             showText("Über SpotBridge", ABOUT, false);
                         } else {
@@ -969,6 +969,24 @@ public class MainActivity extends Activity {
                         })
                 .setNegativeButton("Abbrechen", null)
                 .show();
+    }
+
+    private void showDiagnosis() {
+        ScrollView scroll = new ScrollView(this);
+        TextView view = text(12, TEXT);
+        view.setTypeface(Typeface.MONOSPACE);
+        view.setPadding(dp(16), dp(12), dp(16), dp(12));
+        view.setText(core.logText());
+        view.setTextIsSelectable(true);
+        scroll.addView(view);
+        new AlertDialog.Builder(this).setTitle("Diagnose").setView(scroll)
+                .setNeutralButton("Testton", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        core.testTone();
+                    }
+                })
+                .setPositiveButton("Schließen", null).show();
     }
 
     private void showText(String title, String body, boolean mono) {

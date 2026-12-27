@@ -247,6 +247,10 @@ pub extern "system" fn Java_org_spotbridge_Native_command<'l>(
         8 => Cmd::Repeat(arg != 0),
         9 => Cmd::Logout,
         10 => Cmd::Shutdown,
+        11 => {
+            crate::engine::test_tone();
+            return;
+        }
         _ => return,
     };
     send(cmd);

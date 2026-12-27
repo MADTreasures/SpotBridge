@@ -70,7 +70,9 @@ Die Anmeldung bleibt gespeichert, bis man im Menü *Abmelden* wählt.
 
 ## Wenn etwas nicht funktioniert
 
-Im Menü (drei Punkte) zeigt **Diagnose** das Protokoll der App. Häufige Ursachen:
+Im Menü (drei Punkte) zeigt **Diagnose** das Protokoll der App. Die Schaltfläche **Testton**
+dort spielt eine Sekunde lang einen Ton über dieselbe Tonausgabe wie die Musik – so lässt sich
+prüfen, ob das Tablet überhaupt Ton ausgibt, auch ohne Anmeldung. Häufige Ursachen:
 
 | Anzeige | Ursache |
 | --- | --- |
@@ -84,7 +86,8 @@ Im Menü (drei Punkte) zeigt **Diagnose** das Protokoll der App. Häufige Ursach
 Geprüft wurde in Android-Emulatoren (x86) mit Android 4.0.4, 4.1.2, 4.4.2 und 8.0:
 Installation, Start des nativen Kerns, Anmeldebildschirm und Bekanntgabe im lokalen Netz; mit
 Android 4.0.4 bis 4.4.2 ausserdem die Oberfläche mit Beispieldaten (Bibliothek, Listen, Suche,
-Künstlerseite, Player-Leiste, Benachrichtigung, Menü, Abmelden).
+Künstlerseite, Player-Leiste, Benachrichtigung, Menü, Abmelden) und mit Android 4.1.2 und 4.4.2
+die Tonausgabe vom nativen Kern bis zum Audiosystem (Testton).
 
 Die ARM-Fassung wurde in einer ARM-Emulation (qemu-user) mit den originalen
 Systembibliotheken von Android 4.1 und 4.4 geprüft: Die ausgelieferte Bibliothek wird vom

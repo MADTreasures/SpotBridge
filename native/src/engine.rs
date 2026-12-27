@@ -67,6 +67,40 @@ fn emit(v: Value) {
     host().event(&v.to_string());
 }
 
+/// Plays a one second test tone through the host's audio output. It takes the same way
+/// as music does but needs nothing from Spotify: a check that sound works on a device.
+pub fn test_tone() {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let Some(host) = HOST.get() else {
+        return;
+    };
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("spotbridge-tone".into())
+        .spawn(move || {
+            const RATE: usize = 44_100;
+            let mut pcm = Vec::with_capacity(RATE * 2);
+            for i in 0..RATE {
+                // 440 Hz, faded in and out so that it does not click.
+                let fade = (i.min(RATE - i) as f32 / 2_000.0).min(1.0);
+                let phase = i as f32 / RATE as f32 * 440.0 * std::f32::consts::TAU;
+                let sample = (phase.sin() * 0.3 * fade * f32::from(i16::MAX)) as i16;
+                pcm.extend_from_slice(&[sample, sample]);
+            }
+            host.audio_start();
+            for chunk in pcm.chunks(8_192) {
+                host.audio_write(chunk);
+            }
+            host.audio_stop();
+            BUSY.store(false, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct Config {
     /// Persistent directory (credentials).
     pub files_dir: PathBuf,

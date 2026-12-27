@@ -23,7 +23,7 @@ final class Native {
     }
 
     static final int PLAY = 1, PAUSE = 2, PLAY_PAUSE = 3, NEXT = 4, PREV = 5, SEEK = 6,
-            SHUFFLE = 7, REPEAT = 8, LOGOUT = 9, SHUTDOWN = 10;
+            SHUFFLE = 7, REPEAT = 8, LOGOUT = 9, SHUTDOWN = 10, TEST_TONE = 11;
 
     static final boolean LOADED;
     static final String LOAD_ERROR;
