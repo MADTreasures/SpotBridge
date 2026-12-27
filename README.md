@@ -92,7 +92,8 @@ die Tonausgabe vom nativen Kern bis zum Audiosystem (Testton).
 Die ARM-Fassung wurde in einer ARM-Emulation (qemu-user) mit den originalen
 Systembibliotheken von Android 4.1 und 4.4 geprüft: Die ausgelieferte Bibliothek wird vom
 Android-Linker geladen, und der Kern startet, erzeugt Schlüssel, beantwortet Anfragen der
-Spotify-App im lokalen Netz und beendet sich sauber.
+Spotify-App im lokalen Netz und beendet sich sauber. Die Bekanntgabe im lokalen Netz (JmDNS)
+wurde zusätzlich mit einem unabhängigen mDNS-Client gegengeprüft.
 
 Nicht geprüft werden konnte bisher die Verbindung zu den echten Spotify-Servern (Anmeldung,
 Bibliothek, Suche, Wiedergabe) und der Betrieb auf einem echten Gerät, weil die
