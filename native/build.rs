@@ -1,8 +1,10 @@
 fn main() {
     println!("cargo:rerun-if-changed=shim/compat.c");
+    println!("cargo:rerun-if-changed=shim/harness.c");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         cc::Build::new()
             .file("shim/compat.c")
+            .file("shim/harness.c")
             .flag("-fvisibility=hidden")
             .compile("sbcompat");
         // Fail the build, rather than the app at start-up, if anything the library needs
@@ -14,5 +16,7 @@ fn main() {
         println!("cargo:rustc-cdylib-link-arg=-Wl,--no-rosegment");
         // Symbol lookups go through the guarded wrapper in shim/compat.c.
         println!("cargo:rustc-cdylib-link-arg=-Wl,--wrap=dlsym");
+        // The same for the test harness when it is built for a device.
+        println!("cargo:rustc-link-arg-examples=-Wl,--wrap=dlsym");
     }
 }

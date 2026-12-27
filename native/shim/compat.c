@@ -55,8 +55,8 @@ static int old_linker(void) {
     if (answer < 0) {
         char value[PROP_VALUE_MAX] = "";
         __system_property_get("ro.build.version.sdk", value);
-        int sdk = atoi(value);
-        answer = sdk > 0 && sdk < 23;
+        /* Unknown counts as old: the narrow search is right on every version. */
+        answer = atoi(value) < 23;
     }
     return answer;
 }

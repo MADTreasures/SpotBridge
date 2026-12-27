@@ -86,11 +86,16 @@ Installation, Start des nativen Kerns, Anmeldebildschirm und Bekanntgabe im loka
 Android 4.0.4 bis 4.4.2 ausserdem die Oberfläche mit Beispieldaten (Bibliothek, Listen, Suche,
 Künstlerseite, Player-Leiste, Benachrichtigung, Menü, Abmelden).
 
+Die ARM-Fassung wurde in einer ARM-Emulation (qemu-user) mit den originalen
+Systembibliotheken von Android 4.1 und 4.4 geprüft: Die ausgelieferte Bibliothek wird vom
+Android-Linker geladen, und der Kern startet, erzeugt Schlüssel, beantwortet Anfragen der
+Spotify-App im lokalen Netz und beendet sich sauber.
+
 Nicht geprüft werden konnte bisher die Verbindung zu den echten Spotify-Servern (Anmeldung,
-Bibliothek, Suche, Wiedergabe) und der Betrieb auf einem echten ARM-Gerät, weil die
-Entwicklungsumgebung weder Spotify erreichen noch ARM-Systeme ausführen konnte. Der
-Protokollteil stammt aus [librespot](https://github.com/librespot-org/librespot), das genau
-diese Funktionen bereitstellt.
+Bibliothek, Suche, Wiedergabe) und der Betrieb auf einem echten Gerät, weil die
+Entwicklungsumgebung Spotify nicht erreichen kann. Der Protokollteil stammt aus
+[librespot](https://github.com/librespot-org/librespot), das genau diese Funktionen
+bereitstellt.
 
 ## Aufbau
 
@@ -121,6 +126,17 @@ Der Testbuild lässt sich im Emulator mit Beispieldaten starten:
 
 ```sh
 adb shell am start -n org.spotbridge/.MainActivity --ez demo true
+```
+
+Der Kern lässt sich auch ohne Android-Oberfläche starten, auf dem PC oder – für ARM gebaut –
+unter `qemu-arm` mit den Systembibliotheken (`/system/bin/linker`, `/system/lib`) aus einem
+Android-Systemabbild:
+
+```sh
+cd native
+cargo run --example host -- /tmp/spotbridge-state
+cargo build --release --target armv7-linux-androideabi --example host
+qemu-arm -L /pfad/zum/android-sysroot target/armv7-linux-androideabi/release/examples/host /tmp/state
 ```
 
 ### Signatur

@@ -3,7 +3,10 @@
 //!     cargo run --example host -- <state-dir>
 //!
 //! Commands on stdin: play | pause | next | prev | logout | quit
-//!                    load <json> | req <kind> [arg]
+//!                    load <json> | req <kind> [arg] | keys
+//!
+//! Built for armv7-linux-androideabi it also runs under qemu-user against the system
+//! libraries of an old Android version (see README), which is how the ARM build is tested.
 
 use std::{
     io::BufRead,
@@ -69,6 +72,10 @@ fn main() {
             "prev" => Cmd::Prev,
             "logout" => Cmd::Logout,
             "quit" => break,
+            "keys" => {
+                println!("KEYS free={}", free_thread_keys());
+                continue;
+            }
             "load" => Cmd::Load(arg.to_string()),
             "req" => {
                 let (kind, arg) = arg.split_once(' ').unwrap_or((arg, ""));
@@ -84,4 +91,25 @@ fn main() {
     }
     engine.send(Cmd::Shutdown);
     std::thread::sleep(Duration::from_secs(2));
+}
+
+/// How many more thread-specific data keys the process can create. Android 4.x has room for
+/// about 60 in total, shared by the system libraries and every thread-local of this library.
+fn free_thread_keys() -> usize {
+    extern "C" {
+        fn pthread_key_create(key: *mut i32, destructor: Option<unsafe extern "C" fn(*mut u8)>) -> i32;
+        fn pthread_key_delete(key: i32) -> i32;
+    }
+    let mut keys = Vec::new();
+    while keys.len() < 4096 {
+        let mut key = 0i32;
+        if unsafe { pthread_key_create(&mut key, None) } != 0 {
+            break;
+        }
+        keys.push(key);
+    }
+    for key in &keys {
+        unsafe { pthread_key_delete(*key) };
+    }
+    keys.len()
 }
